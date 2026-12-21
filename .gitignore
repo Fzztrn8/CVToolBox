@@ -1,0 +1,4 @@
+build*/
+tests-build/
+*.pro.user*
+examples/output.png

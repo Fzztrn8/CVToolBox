@@ -1,0 +1,42 @@
+#include <windows.h>
+#ifdef IMAGE_OPERATORS_RESOURCE
+#define FILE_NAME "ImageOperators.dll"
+#define DESCRIPTION "OpenCV image operators"
+#define FILE_KIND VFT_DLL
+#else
+#define FILE_NAME "ImagePreprocessDemo.exe"
+#define DESCRIPTION "OpenCV image preprocessing demo"
+#define FILE_KIND VFT_APP
+#endif
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION 0,3,0,0
+ PRODUCTVERSION 0,3,0,0
+ FILEFLAGSMASK VS_FFI_FILEFLAGSMASK
+#ifdef _DEBUG
+ FILEFLAGS VS_FF_DEBUG
+#else
+ FILEFLAGS 0
+#endif
+ FILEOS VOS_NT_WINDOWS32
+ FILETYPE FILE_KIND
+ FILESUBTYPE 0
+BEGIN
+ BLOCK "StringFileInfo"
+ BEGIN
+  BLOCK "040904B0"
+  BEGIN
+   VALUE "CompanyName", "CVToolBox\0"
+   VALUE "FileDescription", DESCRIPTION "\0"
+   VALUE "FileVersion", "0.3.0.0\0"
+   VALUE "InternalName", FILE_NAME "\0"
+   VALUE "LegalCopyright", "Copyright 2026 CVToolBox contributors\0"
+   VALUE "OriginalFilename", FILE_NAME "\0"
+   VALUE "ProductName", "ImagePreprocessDemo\0"
+   VALUE "ProductVersion", "0.3.0.0\0"
+  END
+ END
+ BLOCK "VarFileInfo"
+ BEGIN
+  VALUE "Translation", 0x0409, 1200
+ END
+END

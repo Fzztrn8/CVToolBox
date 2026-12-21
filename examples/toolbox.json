@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "tools": [
+    {"typeId":"read", "category":"Files", "enabled":true, "defaultParams":{"mode":"BGR"}},
+    {"typeId":"save", "category":"Files", "enabled":true},
+    {"typeId":"grayscale", "category":"Intensity", "enabled":true},
+    {"typeId":"gaussian", "category":"Filters", "enabled":true, "defaultParams":{"ksize":5,"sigmaX":1,"sigmaY":0}},
+    {"typeId":"otsu", "category":"Binary", "enabled":true}
+  ]
+}

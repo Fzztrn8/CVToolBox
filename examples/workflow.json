@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "tasks": [
+    {
+      "id": "{f0094cce-5a4f-4426-beb6-1cbd7290cc66}",
+      "typeId": "read",
+      "params": {
+        "path": "input.png"
+      },
+      "enabled": true,
+      "roi": {}
+    },
+    {
+      "id": "{16817275-3717-4149-bb59-752eedfdf2c0}",
+      "typeId": "grayscale",
+      "params": {},
+      "enabled": true,
+      "roi": {}
+    },
+    {
+      "id": "{6b0bf298-3370-4752-9bfc-4085eaa1306f}",
+      "typeId": "gaussian",
+      "params": {
+        "ksize": 5,
+        "sigmaX": 1,
+        "sigmaY": 0
+      },
+      "enabled": true,
+      "roi": {}
+    },
+    {
+      "id": "{a254d0d8-2c92-4715-83eb-d239ff23b20a}",
+      "typeId": "otsu",
+      "params": {},
+      "enabled": true,
+      "roi": {}
+    },
+    {
+      "id": "{f4c941af-aed3-4505-b80a-6df618ce2463}",
+      "typeId": "save",
+      "params": {
+        "path": "output.png"
+      },
+      "enabled": true,
+      "roi": {}
+    }
+  ]
+}
