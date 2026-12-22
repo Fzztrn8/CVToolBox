@@ -1,10 +1,11 @@
 #pragma once
-#include "core.h"
+#include "roiitem.h"
 #include <QtWidgets>
-class View : public QGraphicsView {
+class ImageView : public QGraphicsView {
     Q_OBJECT
     QGraphicsPixmapItem* image;
-    Json roi, original;
+    RoiItem* item = nullptr;
+    RoiSpec original;
     QString mode;
     QVector<QPointF> polygon;
     QPointF anchor;
@@ -12,8 +13,9 @@ class View : public QGraphicsView {
     bool editing = false, panning = false, drag = false;
     int handle = -1;
     QSize dims;
-    QVector<QPointF> handles() const;
-    void preview(Json r);
+    QPointF pixel(QPoint p) const { return image->mapFromScene(mapToScene(p)); }
+    void setRegion(const RoiSpec& r);
+    bool preview(const RoiSpec& r);
     void drawForeground(QPainter*, const QRectF&) override;
     void wheelEvent(QWheelEvent*) override;
     void mousePressEvent(QMouseEvent*) override;
@@ -23,11 +25,13 @@ class View : public QGraphicsView {
     void keyPressEvent(QKeyEvent*) override;
 
   public:
-    View();
-    void showFrame(Frame f, Json r, bool editable);
+    explicit ImageView(QWidget* parent = nullptr);
+    void showFrame(ImageFrame f, const RoiSpec& region, bool editable);
     void begin(QString shape);
     void fit();
+    void zoomBy(double factor);
   signals:
-    void edited(Json r);
+    void edited(RoiSpec r);
     void status(QString s);
+    void rejected(QString s);
 };

@@ -434,5 +434,101 @@
       <source>Open an image or run previous tasks first</source>
       <translation>请先打开图像或执行前序任务</translation>
     </message>
+    <message>
+      <source>Edit</source>
+      <translation>编辑</translation>
+    </message>
+    <message>
+      <source>Run</source>
+      <translation>运行</translation>
+    </message>
+    <message>
+      <source>View</source>
+      <translation>视图</translation>
+    </message>
+    <message>
+      <source>Language</source>
+      <translation>语言</translation>
+    </message>
+    <message>
+      <source>Help</source>
+      <translation>帮助</translation>
+    </message>
+    <message>
+      <source>Input</source>
+      <translation>显示输入图像</translation>
+    </message>
+    <message>
+      <source>Exit</source>
+      <translation>退出</translation>
+    </message>
+    <message>
+      <source>Move up</source>
+      <translation>上移任务</translation>
+    </message>
+    <message>
+      <source>Move down</source>
+      <translation>下移任务</translation>
+    </message>
+    <message>
+      <source>Clear tasks</source>
+      <translation>清空任务列表</translation>
+    </message>
+    <message>
+      <source>Zoom in</source>
+      <translation>放大</translation>
+    </message>
+    <message>
+      <source>Zoom out</source>
+      <translation>缩小</translation>
+    </message>
+    <message>
+      <source>Original size</source>
+      <translation>原始大小</translation>
+    </message>
+    <message>
+      <source>Instructions</source>
+      <translation>使用说明</translation>
+    </message>
+    <message>
+      <source>About</source>
+      <translation>关于软件</translation>
+    </message>
+    <message>
+      <source>Clear all tasks?</source>
+      <translation>确认清空所有任务？</translation>
+    </message>
+    <message>
+      <source>Use the wheel to zoom. Drag on the input to draw an ROI. Press F5 to run all tasks.</source>
+      <translation>滚轮缩放，在输入图像上拖动绘制选区，按 F5 执行全部任务。</translation>
+    </message>
+    <message>
+      <source>Invalid drop</source>
+      <translation>无效的拖放数据</translation>
+    </message>
+    <message>
+      <source>Ready</source>
+      <translation>就绪</translation>
+    </message>
+    <message>
+      <source>Image processing</source>
+      <translation>图像处理</translation>
+    </message>
+    <message>
+      <source>Tasks cleared</source>
+      <translation>任务已清空</translation>
+    </message>
+    <message>
+      <source>Open file</source>
+      <translation>打开文件</translation>
+    </message>
+    <message>
+      <source>filter</source>
+      <translation>滤波</translation>
+    </message>
+    <message>
+      <source>Input required</source>
+      <translation>需要有效输入</translation>
+    </message>
   </context>
 </TS>

@@ -21,4 +21,4 @@ win32 {
     }
 }
 HEADERS += core.h
-SOURCES += core.cpp
+SOURCES += core.cpp roispec.cpp configstore.cpp

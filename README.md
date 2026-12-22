@@ -15,12 +15,12 @@ Qt Widgets 桌面项目，版本 0.3.0.0。默认将算子编入主程序。可�
 
 ## Windows 构建
 
-建议使用 VS2015 Update 3、Qt 5.9.7 的 MSVC2015 x64 套件及同一工具链编译的 OpenCV 3.4 或 4.x。代码使用独立的 imgcodecs 模块，未适配 OpenCV 2.4。请使用与编译器、位数及运行库匹配的 OpenCV 包。以下为 x64 Native Tools 命令提示符中的 Release 示例，按实际安装位置和库名修改。也可在 Qt Creator 中打开 ImagePreprocessDemo.pro，设置同名环境变量。
+建议使用 VS2015 Update 3、Qt 5.9.7 的 MSVC2015 x64 套件及同一工具链编译的 OpenCV 4.2.0。代码使用独立的 imgcodecs 模块，未适配 OpenCV 2.4。请使用与编译器、位数及运行库匹配的 OpenCV 包。以下为 x64 Native Tools 命令提示符中的 Release 示例，按实际安装位置和库名修改。也可在 Qt Creator 中打开 ImagePreprocessDemo.pro，设置同名环境变量。
 
 ```bat
 set PATH=C:\Qt\5.9.7\msvc2015_64\bin;%PATH%
 set OPENCV_DIR=C:/opencv/build
-set OPENCV_LIB=C:/opencv/build/x64/vc14/lib/opencv_world3416.lib
+set OPENCV_LIB=C:/opencv/build/x64/vc14/lib/opencv_world420.lib
 set PATH=C:\opencv\build\x64\vc14\bin;%PATH%
 mkdir build
 cd build
@@ -30,7 +30,9 @@ windeployqt --release release\ImagePreprocessDemo.exe
 release\ImagePreprocessDemo.exe
 ```
 
-OPENCV_DIR 下应有 include/opencv2。Debug 构建须改用对应带 d 后缀的库。分发时将匹配的 OpenCV 运行库放在 exe 旁，并安装 VC 运行库。EXE 和 DLL 版本资源见 version.rc 和 library.rc，CompanyName 暂用项目名 CVToolBox。目标 Windows 环境仍需实机编译和属性检查。
+OPENCV_DIR 下应有 include/opencv2。Debug 构建须改用 opencv_world420d.lib。分发时将匹配的 OpenCV 运行库放在 exe 旁，并安装 VC 运行库。EXE 和 DLL 版本资源见 version.rc 和 library.rc，CompanyName 暂用项目名 CVToolBox。目标 Windows 环境仍需实机编译和属性检查。
+
+可选的 Windows 验收脚本见 [verify-windows.ps1](verify-windows.ps1)。在 VS2015 x64 开发者命令提示符设置上述环境变量后，从源码根目录运行 `powershell -NoProfile -File .\verify-windows.ps1`。脚本使用新的 build-win 目录，依次构建内置模式、QtTest、算子库、两种加载检查程序和对应主程序，并检查文件版本。请确保 qmake、nmake、cl、Qt 和 OpenCV 运行库均可访问。此脚本尚未在 Windows 运行。
 
 ## Linux 构建与测试
 
@@ -45,7 +47,7 @@ mkdir -p build tests-build
 
 ## 可选算子库
 
-先在独立目录通过 qmake 构建 ImageOperators.pro，再在新的应用构建目录对 ImagePreprocessDemo.pro 使用以下参数之一。库、应用、测试需采用相同 ABI、编译器、Qt、OpenCV、运行库和构建类型。导出函数及版本号见 core.h，算子由创建模块销毁。
+先在独立目录通过 qmake 构建 ImageOperators.pro，再在新的应用构建目录对 ImagePreprocessDemo.pro 使用以下参数之一。库、应用、测试需采用相同 ABI、编译器、Qt、OpenCV、运行库和构建类型。导出函数及版本号见 core.h，算子由创建模块销毁。IOperator 接口已变更，ABI 版本升至 2，必须同步重新构建主程序与算子库。
 
 - `CONFIG+=implicit_load` 需要把 ImageOperators.lib 或 libImageOperators.so 及其版本链接放到应用构建目录中，再运行 qmake。运行时确保系统能找到共享库。
 - `CONFIG+=explicit_load` 只需把 ImageOperators.dll 或 libImageOperators.so 放在可执行文件旁。首次执行时用 QLibrary 解析导出符号并检查版本。
@@ -64,8 +66,15 @@ mkdir -p build tests-build
 
 两种 JSON 均使用 UTF-8 和 schemaVersion 1。示例 [toolbox.json](examples/toolbox.json) 仅保留演示使用的工具，重启恢复内置全套。typeId 取 core.cpp 注册名的小写。加载时相对路径以配置目录为基准，保存已解析的路径时使用绝对路径。流程不保存像素或缓存。使用外部流程前请检查保存任务的输出路径。
 
-- core.h / core.cpp 定义注册表、参数、图像、几何及 JSON 校验。
-- operators.cpp 实现算子、掩膜和工厂导出。
-- controller.h / controller.cpp 管理任务、缓存、异步请求和取消。
-- mainwindow.h / view.cpp 实现主窗口、拖放及 ROI 交互。
-- tests.cpp、plugincheck.cpp 和 [TESTING.md](TESTING.md) 提供自动化用例及验证范围。
+- [mainwindow.ui](mainwindow.ui) 是主窗口布局，运行时由 mainwindow.cpp 调用 setupUi。工具箱、任务列表与图像视图分别提升为 Toolbox、TaskList 和 ImageView。Designer 预览使用 Qt 基类，参数、任务、图像和 ROI 在运行时填充。
+- core.h 定义 TaskSpec、RoiSpec、ImageFrame、IOperator、OperatorRegistry 与 ConfigStore。core.cpp 实现注册描述、参数校验及图像读写，configstore.cpp 负责配置，roispec.cpp 负责几何和序列化。
+- operators.cpp 实现 15 个具体算子类和工厂，execution.cpp 负责统一执行和可选掩膜合成。
+- controller.h / controller.cpp 管理任务、结果缓存、运行快照、取消及读写原图。工具栏的读写使用临时请求，不插入任务列表。
+- taskwidgets.h 实现拖放，view.cpp 管理图像、缩放和场景交互，roiitem.cpp 实现五类图元。
+- 测试与验收见 [TESTING.md](TESTING.md)，需求对应关系见 [CONSISTENCY.md](CONSISTENCY.md)。
+
+## 配置示例和兼容性
+
+流程的 tasks 按执行顺序排列。每个任务以 id 存储 UUID，以 typeId 存储小写算子标识。缺省的参数使用注册器默认值。roi 可以省略或设为 {}。矩形使用 x、y、width、height，旋转矩形使用 cx、cy、width、height、angleDeg，圆使用 cx、cy、radius，椭圆使用 cx、cy、rx、ry，多边形使用 points 数组，顶点为 [x,y]。形状标识依次为 rect、rotated、circle、ellipse、polygon。
+
+说明书第 8 节的 enabled 表示启用图形。可选字段 mask 仅在勾选局部处理时写入，省略表示不进行掩膜合成。该选项沿用已有工程的配置扩展，尚待评审确认。

@@ -2,10 +2,10 @@
 int main(int argc, char** argv) {
     QCoreApplication app(argc, argv);
     TaskController c;
-    Task t;
-    t.type = "linear";
+    TaskSpec t;
+    t.typeId = "linear";
     t.params = {{"beta", 5}};
-    c.replace({t}, {cv::Mat::zeros(4, 4, CV_8UC1), Format::Gray});
+    c.replace({t}, {cv::Mat::zeros(4, 4, CV_8UC1), PixelFormat::Gray});
     QObject::connect(&c, &TaskController::done, &app, [&] {
         auto r = c.result(0);
         qInfo() << r.state << r.message;

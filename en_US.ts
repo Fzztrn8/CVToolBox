@@ -434,5 +434,101 @@
       <source>Open an image or run previous tasks first</source>
       <translation>Open an image or run previous tasks first</translation>
     </message>
+    <message>
+      <source>Edit</source>
+      <translation>Edit</translation>
+    </message>
+    <message>
+      <source>Run</source>
+      <translation>Run</translation>
+    </message>
+    <message>
+      <source>View</source>
+      <translation>View</translation>
+    </message>
+    <message>
+      <source>Language</source>
+      <translation>Language</translation>
+    </message>
+    <message>
+      <source>Help</source>
+      <translation>Help</translation>
+    </message>
+    <message>
+      <source>Input</source>
+      <translation>Input</translation>
+    </message>
+    <message>
+      <source>Exit</source>
+      <translation>Exit</translation>
+    </message>
+    <message>
+      <source>Move up</source>
+      <translation>Move up</translation>
+    </message>
+    <message>
+      <source>Move down</source>
+      <translation>Move down</translation>
+    </message>
+    <message>
+      <source>Clear tasks</source>
+      <translation>Clear tasks</translation>
+    </message>
+    <message>
+      <source>Zoom in</source>
+      <translation>Zoom in</translation>
+    </message>
+    <message>
+      <source>Zoom out</source>
+      <translation>Zoom out</translation>
+    </message>
+    <message>
+      <source>Original size</source>
+      <translation>Original size</translation>
+    </message>
+    <message>
+      <source>Instructions</source>
+      <translation>Instructions</translation>
+    </message>
+    <message>
+      <source>About</source>
+      <translation>About</translation>
+    </message>
+    <message>
+      <source>Clear all tasks?</source>
+      <translation>Clear all tasks?</translation>
+    </message>
+    <message>
+      <source>Use the wheel to zoom. Drag on the input to draw an ROI. Press F5 to run all tasks.</source>
+      <translation>Use the wheel to zoom. Drag on the input to draw an ROI. Press F5 to run all tasks.</translation>
+    </message>
+    <message>
+      <source>Invalid drop</source>
+      <translation>Invalid drop</translation>
+    </message>
+    <message>
+      <source>Ready</source>
+      <translation>Ready</translation>
+    </message>
+    <message>
+      <source>Image processing</source>
+      <translation>Image processing</translation>
+    </message>
+    <message>
+      <source>Tasks cleared</source>
+      <translation>Tasks cleared</translation>
+    </message>
+    <message>
+      <source>Open file</source>
+      <translation>Open file</translation>
+    </message>
+    <message>
+      <source>filter</source>
+      <translation>filter</translation>
+    </message>
+    <message>
+      <source>Input required</source>
+      <translation>Input required</translation>
+    </message>
   </context>
 </TS>

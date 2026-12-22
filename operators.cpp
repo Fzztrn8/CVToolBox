@@ -1,114 +1,255 @@
 #include "core.h"
 #include <opencv2/imgproc.hpp>
 
-static cv::Mat makeMask(const Json& r, cv::Size size) {
-    cv::Mat mask = cv::Mat::zeros(size, CV_8U);
-    auto n = [&](QString key) { return cvRound(r.value(key).toDouble()); };
-    auto s = r.value("shapeType").toString();
-    cv::Point c(n("cx"), n("cy"));
-    if (s == "circle")
-        cv::circle(mask, c, n("radius"), 255, -1);
-    else if (s == "ellipse")
-        cv::ellipse(mask, c, {n("rx"), n("ry")}, 0, 0, 360, 255, -1);
-    else {
-        std::vector<cv::Point> points;
-        for (auto p : geometry(r).toFillPolygon())
-            points.emplace_back(qRound(p.x()), qRound(p.y()));
-        cv::fillPoly(mask, std::vector<std::vector<cv::Point>>{points}, 255);
+namespace {
+class OperatorBase : public IOperator {
+  protected:
+    const OperatorDescriptor& descriptor;
+    virtual ImageFrame process(const ImageFrame&, const QVariantMap&) const = 0;
+    static cv::Size kernel(const QVariantMap& p) {
+        int n = p.value("ksize").toInt();
+        return {n, n};
     }
-    return mask;
-}
-class Operator final : public IOperator {
-    QString id;
+    static ImageFrame grayResult(const cv::Mat& m) { return {m, PixelFormat::Gray}; }
 
   public:
-    explicit Operator(QString type) : id(type) {}
-    Frame execute(const Frame& in, const Json& params, const Json& roi) override {
-        auto spec = tool(id);
-        Json p = spec.params(params);
-        auto str = [&](QString k) { return p.value(k).toString(); };
-        auto num = [&](QString k) { return p.value(k).toDouble(); };
-        bool use = roi.value("enabled").toBool() && roi.value("mask").toBool();
-        require(!use || spec.mask, trDemo("Mask unavailable"));
-        if (id == "read")
-            return readImage(str("path"), str("mode"));
-        require(!in.empty(), trDemo("Missing input"));
-        auto& src = in.mat;
-        require(src.type() == (in.format == Format::Gray ? CV_8UC1 : CV_8UC3),
-                trDemo("Invalid pixel format"));
-        if (roi.value("enabled").toBool())
-            checkRoi(roi, {src.cols, src.rows});
-        if (id == "save") {
-            saveImage(str("path"), in);
-            return in;
+    explicit OperatorBase(const OperatorDescriptor& d) : descriptor(d) {}
+    bool supportsRoi() const final { return descriptor.mask; }
+    bool validate(const QVariantMap& params, QString& error) const final {
+        error.clear();
+        try {
+            descriptor.params(params);
+            return true;
+        } catch (const QString& e) {
+            error = e;
+            return false;
         }
-        Frame out;
-        out.format = in.format;
-        auto& dst = out.mat;
-        int k = int(num("ksize"));
-        cv::Size size(k, k);
-        if (id == "grayscale") {
-            if (in.format == Format::Gray)
-                return in;
-            cv::cvtColor(asBgr(in), dst, cv::COLOR_BGR2GRAY);
-            out.format = Format::Gray;
-        } else if (id == "color") {
-            require(in.format != Format::Gray, trDemo("Color input required"));
-            auto target = str("target");
-            if (target == "BGR") {
-                dst = asBgr(in);
-                out.format = Format::BGR;
-            } else {
-                require(in.format == Format::BGR, trDemo("Convert to BGR first"));
-                cv::cvtColor(src, dst, target == "RGB" ? cv::COLOR_BGR2RGB : cv::COLOR_BGR2HSV);
-                out.format = target == "RGB" ? Format::RGB : Format::HSV;
+    }
+    bool execute(const ImageFrame& input, ImageFrame& output, const QVariantMap& params,
+                 QString& error) final {
+        error.clear();
+        try {
+            auto p = descriptor.params(params);
+            if (descriptor.id != "Read") {
+                require(!input.empty(), trDemo("Missing input"));
+                require(input.mat.dims == 2 &&
+                            input.mat.type() == (input.format == PixelFormat::Gray ? CV_8UC1 : CV_8UC3),
+                        trDemo("Invalid pixel format"));
             }
-        } else if (id == "linear")
-            src.convertTo(dst, -1, num("alpha"), num("beta"));
-        else if (id == "mean")
-            cv::blur(src, dst, size);
-        else if (id == "gaussian")
-            cv::GaussianBlur(src, dst, size, num("sigmaX"), num("sigmaY"));
-        else if (id == "median")
-            cv::medianBlur(src, dst, k);
-        else if (id == "morphology") {
-            auto shape = spec.fields[1].choices.indexOf(str("shape"));
-            auto op = spec.fields[0].choices.indexOf(str("operation"));
-            cv::morphologyEx(src, dst, op, cv::getStructuringElement(shape, size), {-1, -1},
-                             int(num("iterations")));
-        } else {
-            require(in.format == Format::Gray, trDemo("Convert to grayscale first"));
-            if (id == "equalize")
-                cv::equalizeHist(src, dst);
-            else if (id == "threshold" || id == "otsu")
-                cv::threshold(src, dst, num("threshold"), num("maxValue"),
-                              id == "otsu" ? cv::THRESH_OTSU : cv::THRESH_BINARY);
-            else if (id == "canny")
-                cv::Canny(src, dst, num("low"), num("high"));
-            else {
-                cv::Mat signedResult;
-                if (id == "sobel")
-                    cv::Sobel(src, signedResult, CV_16S, str("axis") == "X", str("axis") == "Y");
-                else
-                    cv::Laplacian(src, signedResult, CV_16S);
-                cv::convertScaleAbs(signedResult, dst);
-            }
+            auto result = process(input, p);
+            require(!result.empty(), trDemo("Invalid pixel format"));
+            output = result;
+            return true;
+        } catch (const QString& e) {
+            error = e;
+        } catch (const cv::Exception& e) {
+            error = QString::fromUtf8(e.what());
+        } catch (const std::exception& e) {
+            error = QString::fromUtf8(e.what());
+        } catch (...) {
+            error = trDemo("Unknown error");
         }
-        if (use) {
-            auto merged = src.clone();
-            dst.copyTo(merged, makeMask(roi, src.size()));
-            dst = merged;
-        }
-        return out;
+        output = ImageFrame();
+        return false;
     }
 };
+class ReadOperator final : public OperatorBase {
+  public:
+    using OperatorBase::OperatorBase;
+    ImageFrame process(const ImageFrame&, const QVariantMap& p) const override {
+        return readImage(p.value("path").toString(), p.value("mode").toString());
+    }
+};
+class SaveOperator final : public OperatorBase {
+  public:
+    using OperatorBase::OperatorBase;
+    ImageFrame process(const ImageFrame& in, const QVariantMap& p) const override {
+        saveImage(p.value("path").toString(), in);
+        return in;
+    }
+};
+class GrayscaleOperator final : public OperatorBase {
+  public:
+    using OperatorBase::OperatorBase;
+    ImageFrame process(const ImageFrame& in, const QVariantMap&) const override {
+        if (in.format == PixelFormat::Gray)
+            return in;
+        cv::Mat m;
+        if (in.format == PixelFormat::RGB)
+            cv::cvtColor(in.mat, m, cv::COLOR_RGB2GRAY);
+        else
+            cv::cvtColor(asBgr(in), m, cv::COLOR_BGR2GRAY);
+        return grayResult(m);
+    }
+};
+class ColorOperator final : public OperatorBase {
+  public:
+    using OperatorBase::OperatorBase;
+    ImageFrame process(const ImageFrame& in, const QVariantMap& p) const override {
+        require(in.format != PixelFormat::Gray, trDemo("Color input required"));
+        auto target = p.value("target").toString();
+        if (target == "BGR")
+            return {asBgr(in), PixelFormat::BGR};
+        require(in.format == PixelFormat::BGR, trDemo("Convert to BGR first"));
+        cv::Mat m;
+        cv::cvtColor(in.mat, m, target == "RGB" ? cv::COLOR_BGR2RGB : cv::COLOR_BGR2HSV);
+        return {m, target == "RGB" ? PixelFormat::RGB : PixelFormat::HSV};
+    }
+};
+class MorphologyOperator final : public OperatorBase {
+  public:
+    using OperatorBase::OperatorBase;
+    ImageFrame process(const ImageFrame& in, const QVariantMap& p) const override {
+        static const QMap<QString, int> shapes = {
+            {"Rectangle", cv::MORPH_RECT}, {"Cross", cv::MORPH_CROSS}, {"Ellipse", cv::MORPH_ELLIPSE}};
+        static const QMap<QString, int> ops = {{"Erode", cv::MORPH_ERODE},
+                                               {"Dilate", cv::MORPH_DILATE},
+                                               {"Open", cv::MORPH_OPEN},
+                                               {"Close", cv::MORPH_CLOSE},
+                                               {"Gradient", cv::MORPH_GRADIENT}};
+        auto elem = cv::getStructuringElement(shapes.value(p.value("shape").toString()), kernel(p));
+        cv::Mat m;
+        cv::morphologyEx(in.mat, m, ops.value(p.value("operation").toString()), elem, {-1, -1},
+                         p.value("iterations").toInt());
+        return {m, in.format};
+    }
+};
+class LinearOperator final : public OperatorBase {
+  public:
+    using OperatorBase::OperatorBase;
+    ImageFrame process(const ImageFrame& in, const QVariantMap& p) const override {
+        cv::Mat m;
+        in.mat.convertTo(m, -1, p.value("alpha").toDouble(), p.value("beta").toDouble());
+        return {m, in.format};
+    }
+};
+class MeanOperator final : public OperatorBase {
+  public:
+    using OperatorBase::OperatorBase;
+    ImageFrame process(const ImageFrame& in, const QVariantMap& p) const override {
+        cv::Mat m;
+        cv::blur(in.mat, m, kernel(p));
+        return {m, in.format};
+    }
+};
+class GaussianOperator final : public OperatorBase {
+  public:
+    using OperatorBase::OperatorBase;
+    ImageFrame process(const ImageFrame& in, const QVariantMap& p) const override {
+        cv::Mat m;
+        cv::GaussianBlur(in.mat, m, kernel(p), p.value("sigmaX").toDouble(),
+                         p.value("sigmaY").toDouble());
+        return {m, in.format};
+    }
+};
+class MedianOperator final : public OperatorBase {
+  public:
+    using OperatorBase::OperatorBase;
+    ImageFrame process(const ImageFrame& in, const QVariantMap& p) const override {
+        cv::Mat m;
+        cv::medianBlur(in.mat, m, p.value("ksize").toInt());
+        return {m, in.format};
+    }
+};
+class EqualizeOperator final : public OperatorBase {
+  public:
+    using OperatorBase::OperatorBase;
+    ImageFrame process(const ImageFrame& in, const QVariantMap&) const override {
+        require(in.format == PixelFormat::Gray, trDemo("Convert to grayscale first"));
+        cv::Mat m;
+        cv::equalizeHist(in.mat, m);
+        return {m, in.format};
+    }
+};
+class ThresholdOperator final : public OperatorBase {
+  public:
+    using OperatorBase::OperatorBase;
+    ImageFrame process(const ImageFrame& in, const QVariantMap& p) const override {
+        require(in.format == PixelFormat::Gray, trDemo("Convert to grayscale first"));
+        cv::Mat m;
+        cv::threshold(in.mat, m, p.value("threshold").toInt(), p.value("maxValue").toInt(),
+                      cv::THRESH_BINARY);
+        return {m, in.format};
+    }
+};
+class OtsuOperator final : public OperatorBase {
+  public:
+    using OperatorBase::OperatorBase;
+    ImageFrame process(const ImageFrame& in, const QVariantMap& p) const override {
+        require(in.format == PixelFormat::Gray, trDemo("Convert to grayscale first"));
+        cv::Mat m;
+        cv::threshold(in.mat, m, 0, p.value("maxValue").toInt(), cv::THRESH_OTSU);
+        return {m, in.format};
+    }
+};
+class SobelOperator final : public OperatorBase {
+  public:
+    using OperatorBase::OperatorBase;
+    ImageFrame process(const ImageFrame& in, const QVariantMap& p) const override {
+        require(in.format == PixelFormat::Gray, trDemo("Convert to grayscale first"));
+        cv::Mat m;
+        cv::Mat signedMat;
+        bool x = p.value("axis").toString() == "X";
+        cv::Sobel(in.mat, signedMat, CV_16S, x, !x);
+        cv::convertScaleAbs(signedMat, m);
+        return {m, in.format};
+    }
+};
+class LaplacianOperator final : public OperatorBase {
+  public:
+    using OperatorBase::OperatorBase;
+    ImageFrame process(const ImageFrame& in, const QVariantMap&) const override {
+        require(in.format == PixelFormat::Gray, trDemo("Convert to grayscale first"));
+        cv::Mat m;
+        cv::Mat signedMat;
+        cv::Laplacian(in.mat, signedMat, CV_16S);
+        cv::convertScaleAbs(signedMat, m);
+        return {m, in.format};
+    }
+};
+class CannyOperator final : public OperatorBase {
+  public:
+    using OperatorBase::OperatorBase;
+    ImageFrame process(const ImageFrame& in, const QVariantMap& p) const override {
+        require(in.format == PixelFormat::Gray, trDemo("Convert to grayscale first"));
+        cv::Mat m;
+        cv::Canny(in.mat, m, p.value("low").toInt(), p.value("high").toInt());
+        return {m, in.format};
+    }
+};
+template <class T> IOperator* construct(const OperatorDescriptor& d) {
+    return new T(d);
+}
+} // namespace
+std::unique_ptr<IOperator> OperatorRegistry::create(const QString& typeId) {
+    using Creator = IOperator* (*)(const OperatorDescriptor&);
+    static const QHash<QString, Creator> factories = {
+        {"read", &construct<ReadOperator>},
+        {"save", &construct<SaveOperator>},
+        {"grayscale", &construct<GrayscaleOperator>},
+        {"color", &construct<ColorOperator>},
+        {"morphology", &construct<MorphologyOperator>},
+        {"linear", &construct<LinearOperator>},
+        {"mean", &construct<MeanOperator>},
+        {"gaussian", &construct<GaussianOperator>},
+        {"median", &construct<MedianOperator>},
+        {"equalize", &construct<EqualizeOperator>},
+        {"threshold", &construct<ThresholdOperator>},
+        {"otsu", &construct<OtsuOperator>},
+        {"sobel", &construct<SobelOperator>},
+        {"laplacian", &construct<LaplacianOperator>},
+        {"canny", &construct<CannyOperator>},
+    };
+    auto factory = factories.value(typeId, nullptr);
+    require(factory != nullptr, trDemo("Unknown operator") + " " + typeId);
+    return std::unique_ptr<IOperator>(factory(descriptor(typeId)));
+}
 int getApiVersion() {
     return ApiVersion;
 }
 IOperator* createOperator(const char* id) {
     try {
-        tool(id);
-        return new Operator(id);
+        return OperatorRegistry::create(QString::fromUtf8(id)).release();
     } catch (...) {
         return nullptr;
     }

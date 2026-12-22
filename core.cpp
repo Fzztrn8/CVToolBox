@@ -2,10 +2,10 @@
 #include <cmath>
 #include <opencv2/imgcodecs.hpp>
 #include <opencv2/imgproc.hpp>
-const QVector<Tool>& registry() {
+const QVector<OperatorDescriptor>& OperatorRegistry::descriptors() {
     static const Param path = {"path", ""}, k = {"ksize", 3, 1, 99},
                        sigma = {"sigmaX", 1., 0, 100, true};
-    static const QVector<Tool> items = {
+    static const QVector<OperatorDescriptor> items = {
         {"Read", "Files", {path, {"mode", "BGR", 0, 0, false, {"BGR", "Gray", "Auto"}}}, false},
         {"Save", "Files", {path}, false},
         {"Grayscale", "Intensity", {}, false},
@@ -28,13 +28,20 @@ const QVector<Tool>& registry() {
         {"Color", "Color", {{"target", "RGB", 0, 0, false, {"RGB", "BGR", "HSV"}}}, false}};
     return items;
 }
-const Tool& tool(QString id) {
-    for (auto& t : registry())
+const OperatorDescriptor& OperatorRegistry::descriptor(const QString& id) {
+    for (auto& t : OperatorRegistry::descriptors())
         if (t.id.toLower() == id)
             return t;
     throw trDemo("Unknown operator") + " " + id;
 }
-Json Tool::params(Json p) const {
+QVariantMap OperatorDescriptor::params(const QVariantMap& overrides) const {
+    for (auto it = overrides.begin(); it != overrides.end(); ++it) {
+        auto type = it.value().type();
+        require(type == QVariant::String || type == QVariant::Int || type == QVariant::Double ||
+                    type == QVariant::LongLong || type == QVariant::UInt,
+                trDemo("Invalid parameter") + " " + it.key());
+    }
+    auto p = Json::fromVariantMap(overrides);
     Json result;
     for (auto f : fields) {
         auto v = p.contains(f.key) ? p.value(f.key) : f.initial;
@@ -54,155 +61,14 @@ Json Tool::params(Json p) const {
     if (id == "Canny")
         require(result.value("low").toInt() < result.value("high").toInt(),
                 trDemo("Low must be below high"));
-    return result;
-}
-QVector<QPointF> vertices(Json r) {
-    QVector<QPointF> pts;
-    for (auto p : r.value("points").toArray()) {
-        auto a = p.toArray();
-        require(a.size() == 2 && a.at(0).isDouble() && a.at(1).isDouble(), trDemo("Invalid ROI"));
-        pts << QPointF(a.at(0).toDouble(), a.at(1).toDouble());
-    }
-    return pts;
-}
-QPainterPath geometry(Json r) {
-    QPainterPath path;
-    auto n = [&](QString k) { return r.value(k).toDouble(); };
-    QString s = r.value("shapeType").toString();
-    QPointF c(n("cx"), n("cy"));
-    double w = n("width"), h = n("height");
-    if (s == "rect")
-        path.addRect(n("x"), n("y"), w, h);
-    if (s == "rotated") {
-        path.addRect(-w / 2, -h / 2, w, h);
-        QTransform t;
-        t.translate(c.x(), c.y());
-        t.rotate(n("angleDeg"));
-        path = t.map(path);
-    }
-    if (s == "circle")
-        path.addEllipse(c, n("radius"), n("radius"));
-    if (s == "ellipse")
-        path.addEllipse(c, n("rx"), n("ry"));
-    if (s == "polygon") {
-        path.addPolygon(QPolygonF(vertices(r)));
-        path.closeSubpath();
-    }
-    return path;
-}
-void checkRoi(Json r, QSize size) {
-    if (r.isEmpty())
-        return;
-    QString err = trDemo("Invalid ROI");
-    require(r.value("enabled").isBool(), err);
-    if (!r.value("enabled").toBool() && r.size() == 1)
-        return;
-    QString s = r.value("shapeType").toString();
-    static const QMap<QString, QString> keys = {{"rect", "x y width height"},
-                                                {"rotated", "cx cy width height angleDeg"},
-                                                {"circle", "cx cy radius"},
-                                                {"ellipse", "cx cy rx ry"},
-                                                {"polygon", "points"}};
-    require(keys.contains(s) && (!r.contains("mask") || r.value("mask").isBool()), err);
-    auto fields = keys[s].split(' ');
-    require(r.size() == 2 + fields.size() + int(r.contains("mask")), err);
-    if (s == "polygon") {
-        auto pts = vertices(r);
-        require(pts.size() >= 3, err);
-        double area = 0;
-        for (int i = 0; i < pts.size(); ++i) {
-            auto a = pts[i], b = pts[(i + 1) % pts.size()];
-            require(a != b, err);
-            area += a.x() * b.y() - a.y() * b.x();
-        }
-        require(std::abs(area) >= 1, err);
-    } else
-        for (auto key : fields) {
-            auto v = r.value(key);
-            require(v.isDouble() && std::abs(v.toDouble()) < 1e9, err);
-            if (QStringList{"width", "height", "radius", "rx", "ry"}.contains(key))
-                require(v.toDouble() >= 1, err);
-        }
-    QRectF b = geometry(r).boundingRect();
-    require(b.left() >= 0 && b.top() >= 0 && b.right() < 1e9 && b.bottom() < 1e9, err);
-    if (size.isValid())
-        require(b.right() <= size.width() - 1 && b.bottom() <= size.height() - 1,
-                trDemo("ROI outside image"));
-}
-Json defaultBox() {
-    QJsonArray a;
-    for (auto t : registry())
-        a.append(Json{{"typeId", t.id.toLower()},
-                      {"category", t.category},
-                      {"enabled", true},
-                      {"defaultParams", t.params()}});
-    return {{"schemaVersion", 1}, {"tools", a}};
-}
-Json workflow(const QVector<Task>& tasks, QString source) {
-    QJsonArray a;
-    for (auto t : tasks)
-        a.append(Json{{"id", t.id.toString()},
-                      {"typeId", t.type},
-                      {"params", t.params},
-                      {"roi", t.roi},
-                      {"enabled", t.enabled}});
-    return {{"schemaVersion", 1}, {"sourcePath", source}, {"tasks", a}};
-}
-Task decodeTask(Json o) {
-    return {QUuid(o.value("id").toString()), o.value("typeId").toString(), o.value("params").toObject(),
-            o.value("roi").toObject(), o.value("enabled").toBool()};
-}
-Json loadConfig(QString path, bool box) {
-    QFile f(path);
-    require(f.open(QIODevice::ReadOnly), trDemo("Cannot open file") + " " + path);
-    auto root = QJsonDocument::fromJson(f.readAll()).object();
-    QString key = box ? "tools" : "tasks", param = box ? "defaultParams" : "params",
-            err = trDemo("Invalid configuration");
-    require(root.value("schemaVersion") == QJsonValue(1) && root.value(key).isArray(), err);
-    auto resolve = [&](QString p) {
-        return p.isEmpty() ? p : QFileInfo(path).dir().absoluteFilePath(p);
-    };
-    if (!box && root.contains("sourcePath")) {
-        require(root.value("sourcePath").isString(), err);
-        root["sourcePath"] = resolve(root.value("sourcePath").toString());
-    }
-    require(root.size() == 2 + int(!box && root.contains("sourcePath")), err);
-    QSet<QUuid> ids;
-    QJsonArray out;
-    for (auto v : root.value(key).toArray()) {
-        Json o = v.toObject();
-        auto t = tool(o.value("typeId").toString());
-        require(o.value("enabled").isBool() && (!o.contains(param) || o.value(param).isObject()), err);
-        Json p = t.params(o.value(param).toObject());
-        if (p.contains("path"))
-            p["path"] = resolve(p.value("path").toString());
-        o[param] = p;
-        if (box)
-            require(o.size() == 4 && !o.value("category").toString().trimmed().isEmpty(), err);
-        else {
-            auto task = decodeTask(o);
-            require(!task.id.isNull() && !ids.contains(task.id) &&
-                        (!o.contains("roi") || o.value("roi").isObject()) &&
-                        o.size() == 4 + int(o.contains("roi")),
-                    err);
-            ids.insert(task.id);
-            checkRoi(task.roi);
-            require(t.mask || !task.roi.value("mask").toBool(), trDemo("Mask unavailable"));
-        }
-        out.append(o);
-    }
-    root[key] = out;
-    return root;
+    return result.toVariantMap();
 }
 static void writeFile(QString path, const QByteArray& bytes) {
     QSaveFile f(path);
     require(f.open(QIODevice::WriteOnly) && f.write(bytes) == bytes.size() && f.commit(),
             trDemo("Cannot save") + " " + path);
 }
-void saveConfig(QString path, Json data) {
-    writeFile(path, QJsonDocument(data).toJson());
-}
-Frame readImage(QString path, QString mode) {
+ImageFrame readImage(QString path, QString mode) {
     QFile f(path);
     require(f.open(QIODevice::ReadOnly), trDemo("Cannot open file") + " " + path);
     QByteArray bytes = f.readAll();
@@ -214,21 +80,29 @@ Frame readImage(QString path, QString mode) {
         cv::cvtColor(m, m, cv::COLOR_BGR2GRAY);
     if (mode == "BGR" && m.channels() == 1)
         cv::cvtColor(m, m, cv::COLOR_GRAY2BGR);
-    return {m, m.channels() == 1 ? Format::Gray : Format::BGR};
+    return {m, m.channels() == 1 ? PixelFormat::Gray : PixelFormat::BGR};
 }
-cv::Mat asBgr(Frame f) {
+cv::Mat asBgr(ImageFrame f) {
     cv::Mat m;
-    if (f.format == Format::HSV || f.format == Format::RGB)
-        cv::cvtColor(f.mat, m, f.format == Format::RGB ? cv::COLOR_RGB2BGR : cv::COLOR_HSV2BGR);
+    if (f.format == PixelFormat::HSV || f.format == PixelFormat::RGB)
+        cv::cvtColor(f.mat, m, f.format == PixelFormat::RGB ? cv::COLOR_RGB2BGR : cv::COLOR_HSV2BGR);
     else
         m = f.mat;
     return m;
 }
-void saveImage(QString path, Frame frame) {
+void saveImage(QString path, ImageFrame frame) {
     std::vector<uchar> bytes;
     auto ext = QFileInfo(path).suffix().toLower();
     require(QStringList{"png", "jpg", "jpeg", "bmp", "tif", "tiff"}.contains(ext) &&
                 cv::imencode(("." + ext).toStdString(), asBgr(frame), bytes),
             trDemo("Invalid output format"));
     writeFile(path, QByteArray::fromRawData((const char*)bytes.data(), int(bytes.size())));
+}
+
+void TaskSpec::validate() {
+    const auto& spec = OperatorRegistry::descriptor(typeId);
+    params = spec.params(params);
+    roi.validate();
+    require(!roi.mask || spec.mask, trDemo("Mask unavailable"));
+    require(!(typeId == "read" && roi.enabled), trDemo("Missing input"));
 }

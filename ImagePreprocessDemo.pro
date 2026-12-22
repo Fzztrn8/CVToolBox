@@ -1,15 +1,16 @@
 TARGET = ImagePreprocessDemo
 QT += widgets
 include(common.pri)
-SOURCES += view.cpp controller.cpp
+SOURCES += mainwindow.cpp roiitem.cpp view.cpp controller.cpp execution.cpp
 contains(CONFIG, tests) {
     QT += testlib
+    CONFIG += console
     SOURCES += tests.cpp
     TARGET = DemoTests
 } else {
     SOURCES += main.cpp
 }
-HEADERS += controller.h view.h mainwindow.h
+HEADERS += roiitem.h controller.h view.h mainwindow.h
 RESOURCES += translations.qrc
 TRANSLATIONS += zh_CN.ts en_US.ts
 contains(CONFIG, explicit_load) {
@@ -22,3 +23,5 @@ contains(CONFIG, explicit_load) {
     SOURCES += operators.cpp
 }
 win32:!contains(CONFIG, tests): RC_FILE = version.rc
+FORMS += mainwindow.ui
+HEADERS += taskwidgets.h
